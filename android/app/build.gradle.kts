@@ -15,7 +15,7 @@ val keystoreProps = Properties().apply {
 }
 fun signingSetting(key: String, env: String): String? = System.getenv(env) ?: keystoreProps.getProperty(key)
 val releaseStorePath = signingSetting("storeFile", "KEYSTORE_PATH") ?: "client-test-key.jks"
-val releaseStoreFile = rootProject.file("../../$releaseStorePath").takeIf { it.exists() }
+val releaseStoreFile = rootProject.file("../$releaseStorePath").takeIf { it.exists() }
     ?: file(releaseStorePath).takeIf { it.exists() }
 
 android {
