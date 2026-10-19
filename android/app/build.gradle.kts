@@ -10,7 +10,7 @@ plugins {
 // Same keystore setup as the Kotlin app: keystore.properties at the repo root (gitignored),
 // with environment variables taking precedence for CI.
 val keystoreProps = Properties().apply {
-    val file = rootProject.file("../../keystore.properties")
+    val file = rootProject.file("../keystore.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
 fun signingSetting(key: String, env: String): String? = System.getenv(env) ?: keystoreProps.getProperty(key)

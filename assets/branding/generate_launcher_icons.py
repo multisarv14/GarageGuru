@@ -5,7 +5,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = os.path.join(ROOT, 'assets/branding/logo_master_1024.png')
-MAIN = os.path.join(ROOT, 'app/src/main')
+MAIN = os.path.join(ROOT, 'android/app/src/main')
 RES = os.path.join(MAIN, 'res')
 
 # Badge geometry measured from the master artwork
