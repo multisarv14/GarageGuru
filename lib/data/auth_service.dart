@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -461,6 +462,43 @@ class AuthService {
       }
     }
   }
+
+  /// Emails a password-reset link to the garage's registered email, through Multisarv core.
+  ///
+  /// Login identities are synthetic `@garageguru.local` addresses Firebase cannot mail, so core
+  /// looks the account up by number, generates the reset link and sends it to `contactEmail`.
+  /// Core is a separate Firebase project, so its callable is reached over plain HTTPS.
+  static Future<AuthResult> sendResetEmail(String phone) async {
+    final digits = _digits(phone);
+    if (digits.length < 10) return const AuthResult(false, 'Enter a valid 10-digit mobile number.');
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final request = await client.postUrl(Uri.parse(_coreResetUrl));
+      request.headers.contentType = ContentType.json;
+      request.write(jsonEncode({'data': {'phone': digits}}));
+      final response = await request.close().timeout(const Duration(seconds: 30));
+      final body = jsonDecode(await response.transform(utf8.decoder).join());
+      final result = body is Map ? body['result'] : null;
+      if (result is Map) return AuthResult(true, 'Reset link sent to ${result['email']}. Open it to set a new password.');
+      final key = (body is Map && body['error'] is Map ? body['error']['message'] : '').toString().split('.').last;
+      return AuthResult(false, switch (key) {
+        'notRegistered' => 'No garage is registered against this mobile number.',
+        'noEmail' => 'No email address is saved for this garage. Reset with an SMS OTP instead.',
+        'disabled' => 'This account has been deactivated. Contact your garage admin.',
+        'tooSoon' => 'A link was just sent. Please wait a minute before trying again.',
+        _ => 'Could not send the reset email. Please try again.',
+      });
+    } on SocketException {
+      return const AuthResult(false, 'No internet connection. Check your network and try again.');
+    } catch (e) {
+      debugPrint('Reset email failed: $e');
+      return const AuthResult(false, 'Could not send the reset email. Please try again.');
+    } finally {
+      client.close();
+    }
+  }
+
+  static const _coreResetUrl = 'https://asia-south1-multisarv-core.cloudfunctions.net/garageguruResetLink';
 
   // ------------------------------------------------------------------
   // Team users

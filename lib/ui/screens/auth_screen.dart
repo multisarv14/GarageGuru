@@ -371,8 +371,9 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-/// Forgot password in three steps: confirm the registered number, verify the SMS OTP, set a new
-/// password. Pops with the phone number once the password has been changed.
+/// Forgot password. The default is a reset link emailed to the garage's registered address via
+/// Multisarv core; the SMS OTP route (verify the code, then set a new password) stays as a
+/// fallback. Pops with the phone number once a link is sent or the password has been changed.
 class ForgotPasswordSheet extends StatefulWidget {
   const ForgotPasswordSheet({super.key, this.initialPhone = ''});
 
@@ -404,6 +405,31 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _sendEmail() async {
+    setState(() {
+      _busy = true;
+      _error = '';
+      _info = '';
+    });
+    final result = await AuthService.sendResetEmail(_phone.text);
+    if (!mounted) return;
+    if (result.ok) {
+      showToast(context, result.message, long: true);
+      Navigator.pop(context, digitsOnly(_phone.text));
+    } else {
+      setState(() {
+        _busy = false;
+        _error = result.message;
+      });
+    }
+  }
+
+  bool _validPhone() {
+    if (digitsOnly(_phone.text).length >= 10) return true;
+    setState(() => _error = 'Enter a valid 10-digit mobile number.');
+    return false;
   }
 
   Future<void> _sendOtp() async {
@@ -485,11 +511,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
     FocusScope.of(context).unfocus();
     switch (_stage) {
       case 1:
-        if (digitsOnly(_phone.text).length < 10) {
-          setState(() => _error = 'Enter a valid 10-digit mobile number.');
-          return;
-        }
-        _sendOtp();
+        if (_validPhone()) _sendEmail();
       case 2:
         if (_otp.text.trim().length < 6) {
           setState(() => _error = 'Enter the 6-digit OTP.');
@@ -511,7 +533,7 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
     return SheetScaffold(
       title: 'Reset Password',
       subtitle: switch (_stage) {
-        1 => 'Step 1 of 3 • Confirm your registered mobile number',
+        1 => 'Enter your registered mobile number',
         2 => 'Step 2 of 3 • Enter the OTP sent to your phone',
         _ => 'Step 3 of 3 • Choose a new password',
       },
@@ -527,13 +549,13 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
           flex: 2,
           child: BusyButton(
             busy: _busy,
-            label: switch (_stage) { 1 => 'Send OTP', 2 => 'Verify OTP', _ => 'Set New Password' },
+            label: switch (_stage) { 1 => 'Email Reset Link', 2 => 'Verify OTP', _ => 'Set New Password' },
             onPressed: _primary,
           ),
         ),
       ]),
       children: [
-        _StepDots(stage: _stage),
+        if (_stage > 1) _StepDots(stage: _stage),
         if (_stage == 1) ...[
           AppTextField(
             controller: _phone,
@@ -544,8 +566,21 @@ class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
             maxLength: 10,
             onChanged: (_) => setState(() => _error = ''),
           ),
-          const Text("We'll send a one-time password to this number by SMS.",
+          const Text("We'll email a password reset link to the address registered with this garage.",
               style: TextStyle(fontSize: 12, color: AppColors.muted)),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () {
+                      FocusScope.of(context).unfocus();
+                      if (_validPhone()) _sendOtp();
+                    },
+              icon: const Icon(Icons.sms_rounded, size: 18),
+              label: const Text('Use SMS OTP instead'),
+            ),
+          ),
         ] else if (_stage == 2) ...[
           AppTextField(
             controller: _otp,
