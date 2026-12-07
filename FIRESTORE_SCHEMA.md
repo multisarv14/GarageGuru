@@ -233,17 +233,20 @@ single-field index — the composite indexes above are for reporting and sorted 
 
 See `firestore.rules`. The shape:
 
-- `admin/{uid}` — any signed-in user may read; only the owner of that uid may write it.
-- `garages/{garageId}/**` — signed-in read/write.
+- `admin/{uid}` — only that user may read or write it.
+- `garages/{garageId}/**` — only users of that garage (`admin/{uid}.garageId`).
 - `counters/{id}` — signed-in read/write. Not tenant-tagged on purpose: the Client ID serial is
   one sequence shared by every workshop, which is what makes the ids unique. It is only touched
   inside a read-then-increment transaction.
-- All eight business collections — signed-in read; writes must carry a non-empty `garageId`
-  string, so an untagged document can never be created. Deletes are allowed for signed-in
-  callers (a delete carries no `request.resource`).
+- Business collections — read, write and delete only when the document's `garageId` is the
+  caller's own garage (from `admin/{uid}`), the caller is active, and their role grants the
+  `module.action` permission (the owner has all).
+- `serviceMaster` / `vehicleMaster` — read by any signed-in user; written only by the
+  `publishServiceMaster` / `publishVehicleMaster` functions, which only the app operator account
+  or a Multisarv core super admin may call.
 
-Tagging is enforced at write time rather than by comparing against the caller's `admin` doc,
-which would cost an extra document read on every single operation.
+Workshops are administered from Multisarv core (Projects → Garage Guru): garages, users,
+activate / deactivate and password-reset links.
 
 ---
 

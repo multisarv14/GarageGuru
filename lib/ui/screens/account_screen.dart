@@ -629,7 +629,7 @@ class _BillingCardState extends State<_BillingCard> {
           onChanged: enabled ? (v) => GarageSettings.update(stockValidationEnabled: v) : null,
         ),
         // Publishing the shared rate card is an operator action; the Cloud Function refuses others.
-        if (enabled)
+        if (enabled && AuthService.isOperator)
           Row(children: [
             const IconBadge(Icons.cloud_upload_rounded, color: AppColors.muted, size: 36),
             const SizedBox(width: 12),

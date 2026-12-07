@@ -94,6 +94,30 @@ async function requireGarageAdmin(request) {
 }
 
 /**
+ * Master data (shared by every workshop) and registry repair are operator actions, not a garage's.
+ *
+ * Allowed: the app operator account (the address every workshop is filed against, see
+ * `GarageSettings.appAdminEmail`), or a Multisarv core super admin signed in through the core panel
+ * (custom token with `panel: true` and `menus: ["*"]`). A garage owner is refused, so one workshop
+ * cannot overwrite the rate card every other workshop imports.
+ */
+const OPERATOR_EMAILS = (process.env.OPERATOR_EMAILS || "ceomultisarv@gmail.com")
+  .split(",")
+  .map((e) => e.trim().toLowerCase())
+  .filter(Boolean);
+
+function requireOperator(request) {
+  const token = request.auth && request.auth.token;
+  if (!token) throw new HttpsError("unauthenticated", "Sign in first.");
+  const coreSuperAdmin = token.panel === true && Array.isArray(token.menus) && token.menus.includes("*");
+  const operator = typeof token.email === "string" && OPERATOR_EMAILS.includes(token.email.toLowerCase());
+  if (!coreSuperAdmin && !operator) {
+    throw new HttpsError("permission-denied", "Only the Garage Guru operator can do this.");
+  }
+  return { uid: request.auth.uid };
+}
+
+/**
  * Creates a login for a team member.
  *
  * Runs here rather than in the app because creating a user client-side signs that new user in,
@@ -220,10 +244,7 @@ exports.setTeamUserActive = onCall(async (request) => {
  * rather than creating a second copy of the list.
  */
 exports.publishServiceMaster = onCall(async (request) => {
-  const caller = await requireGarageAdmin(request);
-  if (!caller.isOwner) {
-    throw new HttpsError("permission-denied", "Only a garage owner can publish master data.");
-  }
+  const caller = requireOperator(request);
 
   const entries = require("./serviceMaster.js");
   const db = admin.firestore();
@@ -272,10 +293,7 @@ exports.publishServiceMaster = onCall(async (request) => {
  * Idempotent — documents are keyed by type/brand/model, so re-running corrects in place.
  */
 exports.publishVehicleMaster = onCall(async (request) => {
-  const caller = await requireGarageAdmin(request);
-  if (!caller.isOwner) {
-    throw new HttpsError("permission-denied", "Only a garage owner can publish master data.");
-  }
+  const caller = requireOperator(request);
 
   const rows = require("./vehicleMaster.js");
   const db = admin.firestore();
@@ -345,10 +363,7 @@ exports.isPhoneRegistered = onCall(async (request) => {
  * already there.
  */
 exports.backfillRegistry = onCall(async (request) => {
-  const caller = await requireGarageAdmin(request);
-  if (!caller.isOwner) {
-    throw new HttpsError("permission-denied", "Only a garage owner can run the backfill.");
-  }
+  requireOperator(request);
 
   const crypto = require("crypto");
   const sha256 = (v) => crypto.createHash("sha256").update(v).digest("hex");

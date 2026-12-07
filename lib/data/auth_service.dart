@@ -61,6 +61,9 @@ class AuthService {
   static FirebaseFirestore get _db => FirebaseFirestore.instance;
   static FirebaseFunctions get _functions => FirebaseFunctions.instance;
 
+  /// The app operator account (`GarageSettings.appAdminEmail`) — only it may publish master data.
+  static bool get isOperator => _auth.currentUser?.email?.toLowerCase() == GarageSettings.appAdminEmail;
+
   static const _registry = 'registry';
   static const _legacyOwnerPermissions = [
     'jobCards',
