@@ -10,7 +10,7 @@ deployed, not a proposal — rules and indexes in this repo (`firestore.rules`,
 | Android package | `com.multisarv.garageguru` |
 | Owner account | `multisarvindia@gmail.com` |
 | Auth providers | Email/Password, Phone, Anonymous |
-| Config file | `app/google-services.json` |
+| Config file | `android/app/google-services.json` |
 
 ---
 
@@ -22,7 +22,7 @@ The app is multi-tenant: one **garage** (workshop) per owner account.
   collection serves the whole workshop and collection-group queries stay unnecessary.
 - Every business document carries a **`garageId`** field. That field is what the security
   rules enforce on write and what the app filters on when reading.
-- Document ids are **`{garageId}_{roomId}`**. Room uses autoincrement integers that restart at 1
+- Document ids are **`{garageId}_{roomId}`**. The local SQLite database uses autoincrement integers that restart at 1
   for each install, so the garage prefix is what stops two workshops from overwriting each
   other's `jobCards/1`.
 
@@ -39,6 +39,8 @@ customers/{garageId}_{id}
 serviceAlerts/{garageId}_{id}
 teamMembers/{garageId}_{id}
 stockIssues/{garageId}_{id}
+teams/{garageId}_{id}
+roles/{garageId}_{id}
 ```
 
 New workshops get `garageId = "garage_{uid}"`. The original workshop in this project keeps its
@@ -103,14 +105,14 @@ The only image upload in the app. Handled by `GarageLogoStore`.
 | `updatedAtMillis` | Number | Matches `logoUpdatedAt` on the profile. |
 | `updatedAt` | Timestamp | Server time. |
 
-**Upload path.** The picked `Uri` is decoded with an `inSampleSize` pre-pass, rotated upright
-from its EXIF orientation, scaled so its longest edge is at most **512 px**, then JPEG-encoded
-starting at quality 90 and stepping down until it is under **400 KB**. Those bytes become
-`Blob.fromBytes(...)`. A typical logo lands around 20 KB.
+**Upload path.** The picked image is decoded, rotated upright from its EXIF orientation, scaled
+so its longest edge is at most **512 px**, then JPEG-encoded starting at quality 90 and stepping
+down until it is under **400 KB**. Those bytes become `Blob(bytes)`. A typical logo lands
+around 20 KB.
 
-**Download path.** `Blob.toBytes()` → `ByteArray`, cached to `filesDir/garage_logo_{garageId}.jpg`
-and exposed as a `StateFlow<ByteArray?>`. Coil renders the `ByteArray` model directly, so no
-temp file or base64 string is involved in display.
+**Download path.** The `Blob` bytes (`Uint8List`) are cached to a local file named
+`garage_logo_{garageId}.jpg` and exposed through a `ValueNotifier<Uint8List?>`, so no temp file or
+base64 string is involved in display. See `lib/data/logo_store.dart`.
 
 **Why a subcollection.** Firestore cannot read part of a document. Keeping the blob on
 `garages/{garageId}` would mean re-downloading it on every profile read, including each sign in.
@@ -158,6 +160,19 @@ when the item is billed on an invoice or issued from the stock screen.
 
 The audit trail behind every drop in an inventory `quantity`. `jobCardId` is `0` for a counter
 sale or internal use.
+
+### `teams/{garageId}_{id}`
+
+`garageId`, `id`, `name`, `description`, `isActive`, `creationTime`, `updatedAt`
+
+A group of users. Teams carry no permissions of their own — those come from the role.
+
+### `roles/{garageId}_{id}`
+
+`garageId`, `id`, `name`, `description`, `permissionsJson`, `isSystem`, `creationTime`, `updatedAt`
+
+`permissionsJson` is an encoded `PermissionSet` (module → actions). `isSystem` marks the owner's
+own role, which cannot be edited away. Writing `teams` / `roles` needs `team.create` / `team.edit`.
 
 ### `memberships/{garageId}_{id}`
 
